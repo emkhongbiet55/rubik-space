@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="vi" data-device="desktop">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1117" />
+  <meta name="description" content="Rubik Space — chơi khối Rubik 3D trong không gian mở, hỗ trợ bàn phím và cảm ứng." />
+  <title>Rubik Space — Khối Rubik 3D</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23FF8A3D' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z'/%3E%3Cpath d='m3.3 7 8.7 5 8.7-5M12 22V12'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <canvas id="scene" tabindex="-1" aria-label="Khối Rubik 3D. Kéo trên khối để xoay lớp, kéo nền để xoay góc nhìn."></canvas>
+  <div class="label-layer" id="label-layer" aria-hidden="true"></div>
+
+  <!-- Brand -->
+  <div class="brand panel float-in">
+    <span data-icon="box"></span>
+    <span class="brand-text">Rubik<b>Space</b></span>
+  </div>
+
+  <!-- HUD -->
+  <div class="hud panel float-in" id="hud" data-state="idle">
+    <div class="timer" id="timer" aria-live="off">0:00.00</div>
+    <div class="meta">
+      <span id="moves">0 nước</span><span class="dot" aria-hidden="true"></span><span id="status">Tự do</span>
+    </div>
+  </div>
+
+  <!-- Top-right actions -->
+  <div class="actions panel float-in">
+    <button class="ibtn desktop-only" data-action="help" aria-label="Phím tắt và trợ giúp" title="Trợ giúp (?)" data-icon="keyboard"></button>
+    <button class="ibtn" data-action="settings" aria-label="Bảng thuộc tính" aria-controls="props" title="Thuộc tính (`)" data-icon="settings"></button>
+  </div>
+
+  <!-- Left toolbar (desktop) -->
+  <nav class="toolbar panel float-in desktop-only" aria-label="Công cụ">
+    <button class="ibtn primary" data-action="scramble" aria-label="Xáo trộn" data-tip="Xáo trộn · Space" data-icon="shuffle"></button>
+    <button class="ibtn" data-action="undo" aria-label="Hoàn tác" data-tip="Hoàn tác · Ctrl Z" data-icon="undo"></button>
+    <button class="ibtn" data-action="redo" aria-label="Làm lại" data-tip="Làm lại · Ctrl Y" data-icon="redo"></button>
+    <button class="ibtn" data-action="solve" aria-label="Giải tự động" data-tip="Giải tự động" data-icon="wand"></button>
+    <button class="ibtn" data-action="reset" aria-label="Đặt lại khối" data-tip="Đặt lại khối · Delete" data-icon="reset"></button>
+    <hr />
+    <button class="ibtn" data-action="view" aria-label="Đặt lại góc nhìn" data-tip="Góc nhìn mặc định · Home" data-icon="focus"></button>
+    <button class="ibtn" data-action="fullscreen" aria-label="Toàn màn hình" data-tip="Toàn màn hình" data-icon="maximize"></button>
+  </nav>
+
+  <!-- Navigation gizmo -->
+  <div class="gizmo float-in" id="gizmo">
+    <svg viewBox="-50 -50 100 100" role="group" aria-label="Điều hướng góc nhìn">
+      <circle class="gz-bg" r="48"></circle>
+    </svg>
+  </div>
+
+  <!-- Properties panel / bottom sheet -->
+  <aside class="props panel" id="props" aria-label="Thuộc tính">
+    <header>
+      <span>Thuộc tính</span>
+      <button class="ibtn" data-action="settings" aria-label="Đóng bảng thuộc tính" data-icon="x"></button>
+    </header>
+
+    <div class="quick">
+      <button class="btn" data-action="reset" data-icon="reset">Đặt lại</button>
+      <button class="btn" data-action="view" data-icon="focus">Góc nhìn</button>
+      <button class="btn" data-action="fullscreen" data-icon="maximize">Toàn màn</button>
+    </div>
+
+    <details class="sec" open>
+      <summary>Thống kê</summary>
+      <div class="rows">
+        <div class="stats">
+          <div class="stat"><span>Tốt nhất</span><b id="st-best">—</b></div>
+          <div class="stat"><span>Ao5</span><b id="st-ao5">—</b></div>
+          <div class="stat"><span>Lượt giải</span><b id="st-count">0</b></div>
+        </div>
+        <ul class="solves" id="st-list" aria-label="Lượt giải gần đây"></ul>
+        <button class="btn" data-action="clear-stats">Xoá thống kê khối này</button>
+      </div>
+    </details>
+
+    <details class="sec" open>
+      <summary>Hiển thị</summary>
+      <div class="rows">
+        <label class="row"><span>Nhãn mặt lơ lửng<small>Chữ nổi quanh khối để phân biệt các mặt</small></span><input type="checkbox" role="switch" data-setting="labels" /></label>
+        <label class="row"><span>Hiện tên mặt<small>Trên, Dưới, Trước, Sau, Trái, Phải</small></span><input type="checkbox" role="switch" data-setting="names" /></label>
+        <label class="row desktop-only"><span>Gợi ý phím trên nhãn<small>Hiện phím cần bấm cho từng mặt</small></span><input type="checkbox" role="switch" data-setting="hints" /></label>
+        <label class="row"><span>Lưới sàn</span><input type="checkbox" role="switch" data-setting="grid" /></label>
+        <label class="row"><span>Tự xoay góc nhìn</span><input type="checkbox" role="switch" data-setting="autoRotate" /></label>
+      </div>
+    </details>
+
+    <details class="sec" open>
+      <summary>Khối</summary>
+      <div class="rows">
+        <div class="row col">
+          <span id="size-label">Kích thước</span>
+          <div class="seg" role="radiogroup" aria-labelledby="size-label">
+            <label><input type="radio" name="size" value="2" data-setting="size" />2</label>
+            <label><input type="radio" name="size" value="3" data-setting="size" />3</label>
+            <label><input type="radio" name="size" value="4" data-setting="size" />4</label>
+            <label><input type="radio" name="size" value="5" data-setting="size" />5</label>
+            <label><input type="radio" name="size" value="6" data-setting="size" />6</label>
+            <label><input type="radio" name="size" value="7" data-setting="size" />7</label>
+          </div>
+        </div>
+        <label class="row"><span>Bảng màu</span>
+          <select data-setting="scheme">
+            <option value="classic">Cổ điển</option>
+            <option value="neon">Neon</option>
+            <option value="pastel">Pastel</option>
+          </select>
+        </label>
+        <label class="row"><span>Hiệu ứng xoay</span>
+          <select data-setting="animStyle">
+            <option value="spring">Nam châm (nảy nhẹ)</option>
+            <option value="smooth">Mượt mà</option>
+            <option value="instant">Tức thì</option>
+          </select>
+        </label>
+        <label class="row col"><span>Tốc độ xoay <output data-out="speed"></output></span><input type="range" min="0.25" max="3" step="0.25" data-setting="speed" /></label>
+      </div>
+    </details>
+
+    <details class="sec" open>
+      <summary><span>Điều khiển <span class="tag">Nâng cao</span></span></summary>
+      <div class="rows">
+        <div class="row col desktop-only">
+          <span id="mode-label">Chế độ điều khiển</span>
+          <div class="seg seg-3" role="radiogroup" aria-labelledby="mode-label">
+            <label><input type="radio" name="controlMode" value="both" data-setting="controlMode" />Cả hai</label>
+            <label><input type="radio" name="controlMode" value="mouse" data-setting="controlMode" />Chỉ chuột</label>
+            <label><input type="radio" name="controlMode" value="keyboard" data-setting="controlMode" />Chỉ phím</label>
+          </div>
+          <small id="mode-desc"></small>
+        </div>
+        <label class="row desktop-only"><span>Bố cục bàn phím<small>Ký hiệu chuẩn, cstimer hoặc tự đặt</small></span>
+          <select data-setting="keymap">
+            <option value="notation">Ký hiệu (R U F…)</option>
+            <option value="cstimer">cstimer (I K J F…)</option>
+            <option value="custom">Tuỳ chỉnh</option>
+          </select>
+        </label>
+        <button class="btn desktop-only" data-action="edit-keys" data-icon="keyboard">Tuỳ chỉnh phím bấm</button>
+        <label class="row col"><span>Độ nhạy xoay camera <output data-out="sensitivity"></output></span><input type="range" min="0.3" max="2" step="0.1" data-setting="sensitivity" /></label>
+        <label class="row"><span>Quan sát 15 giây<small>Đếm ngược kiểu WCA trước khi tính giờ</small></span><input type="checkbox" role="switch" data-setting="inspection" /></label>
+        <label class="row col"><span>Độ dài xáo trộn <output data-out="scrambleLen"></output></span><input type="range" min="0" max="100" step="1" data-setting="scrambleLen" /></label>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary><span>Đồ hoạ <span class="tag">Nâng cao</span></span></summary>
+      <div class="rows">
+        <label class="row"><span>Chất lượng</span>
+          <select data-setting="quality">
+            <option value="auto">Tự động</option>
+            <option value="high">Cao</option>
+            <option value="low">Tiết kiệm pin</option>
+          </select>
+        </label>
+        <label class="row col"><span>Độ sáng đèn <output data-out="brightness"></output></span><input type="range" min="0.5" max="1.4" step="0.05" data-setting="brightness" /></label>
+        <label class="row"><span>Đổ bóng</span><input type="checkbox" role="switch" data-setting="shadows" /></label>
+        <label class="row col"><span>Góc nhìn (FOV) <output data-out="fov"></output></span><input type="range" min="25" max="75" step="1" data-setting="fov" /></label>
+      </div>
+    </details>
+
+    <div class="rows foot"><button class="btn" data-action="defaults">Khôi phục mặc định</button></div>
+  </aside>
+
+  <!-- Status bar (desktop) -->
+  <footer class="statusbar panel float-in desktop-only" id="statusbar" aria-label="Phím tắt"></footer>
+
+  <!-- Mobile controls -->
+  <div class="movepad panel mobile-only" id="movepad" aria-label="Bàn xoay"></div>
+  <nav class="dock panel float-in mobile-only" aria-label="Điều khiển">
+    <button class="ibtn primary" data-action="scramble" data-icon="shuffle"><span>Xáo</span></button>
+    <button class="ibtn" data-action="undo" data-icon="undo"><span>Hoàn tác</span></button>
+    <button class="ibtn" data-action="redo" data-icon="redo"><span>Làm lại</span></button>
+    <button class="ibtn" data-action="pad" aria-pressed="false" aria-controls="movepad" data-icon="grid"><span>Bàn xoay</span></button>
+    <button class="ibtn" data-action="solve" data-icon="wand"><span>Giải</span></button>
+  </nav>
+
+  <div class="depth-chip" id="depth" aria-live="polite"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <dialog id="help" aria-labelledby="help-title">
+    <form method="dialog" class="help-head">
+      <h2 id="help-title">Phím tắt</h2>
+      <div class="head-acts">
+        <button type="button" class="btn desktop-only" data-action="edit-keys" data-icon="keyboard">Tuỳ chỉnh phím</button>
+        <button class="ibtn" aria-label="Đóng" data-icon="x"></button>
+      </div>
+    </form>
+    <div class="help-body" id="help-body"></div>
+  </dialog>
+
+  <dialog id="keys-dialog" aria-labelledby="keys-title">
+    <form method="dialog" class="help-head">
+      <h2 id="keys-title">Tuỳ chỉnh phím bấm</h2>
+      <button class="ibtn" aria-label="Đóng" data-icon="x"></button>
+    </form>
+    <div class="keys-toolbar">
+      <button type="button" class="btn" data-preset="notation">Nạp mẫu Ký hiệu</button>
+      <button type="button" class="btn" data-preset="cstimer">Nạp mẫu cstimer</button>
+    </div>
+    <p class="keys-note">Bấm vào ô phím bất kỳ rồi nhấn phím mới trên bàn phím. Giữ <kbd>Shift</kbd> khi quay để đảo chiều, hoặc gán phím riêng cho chiều ngược. Nhấn <kbd>Esc</kbd> để huỷ chọn.</p>
+    <div class="help-body keys-body" id="keys-body"></div>
+  </dialog>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
