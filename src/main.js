@@ -199,7 +199,8 @@ function resolveDrag(d, dx, dy) {
 canvas.addEventListener('pointerdown', (e) => {
   if (effectiveMode() === 'keyboard') return;
   // Only left-click / touch turns layers; right & middle mouse always orbit camera even on the cube.
-  if (e.button !== 0 || drag || !canTurn() || view.busy) return;
+  // Allow starting a new drag while a previous turn finishes animating so rapid drags never fall through to OrbitControls.
+  if (e.button !== 0 || drag || !canTurn()) return;
   const hit = pick(e);
   if (!hit) return;
   controls.enabled = false; // OrbitControls checks this in its own pointerdown, which runs after ours
@@ -921,7 +922,11 @@ addEventListener('keyup', (e) => {
   const w = WASD_NAV[e.key.toLowerCase()];
   if (w) heldNav.delete(w);
 });
-addEventListener('blur', () => heldNav.clear());
+addEventListener('blur', () => {
+  heldNav.clear();
+  drag = null;
+  controls.enabled = effectiveMode() !== 'keyboard';
+});
 
 // ---------- device + resize ----------
 function resize() {
